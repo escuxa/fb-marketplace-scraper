@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "Marketplace AI Scraper",
+  "version": "1.0",
+  "description": "Extrae publicaciones de Facebook Marketplace en JSON estructurado para análisis con IA.",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "clipboardWrite"
+  ],
+  "host_permissions": [
+    "https://www.facebook.com/marketplace/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Extraer Marketplace"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://www.facebook.com/marketplace/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

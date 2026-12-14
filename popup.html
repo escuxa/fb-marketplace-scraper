@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <style>
+    body {
+      width: 300px;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #18191a;
+      color: #e4e6eb;
+      padding: 14px;
+      margin: 0;
+    }
+    h3 { margin: 0 0 10px 0; font-size: 15px; color: #fff; }
+    .row { display: flex; gap: 8px; margin-bottom: 10px; }
+    button {
+      flex: 1; padding: 8px 10px; border: none; border-radius: 6px;
+      font-weight: 600; font-size: 12px; cursor: pointer;
+      background: #2d88ff; color: #fff;
+    }
+    button:hover { background: #1b74e4; }
+    button.secondary { background: #3a3b3c; }
+    button.secondary:hover { background: #4e4f50; }
+    button.success { background: #2e7d32; }
+    #status { font-size: 12px; color: #b0b3b8; margin-bottom: 10px; }
+    textarea {
+      width: 100%; height: 120px; background: #242526; color: #a8dadc;
+      border: 1px solid #3a3b3c; border-radius: 6px; font-family: monospace;
+      font-size: 11px; padding: 6px; box-sizing: border-box; resize: vertical;
+    }
+  </style>
+</head>
+<body>
+  <h3>Marketplace AI Scraper</h3>
+  <div id="status">Abre Facebook Marketplace y pulsa extraer.</div>
+  <div class="row">
+    <button id="btnScrape">Extraer vista</button>
+    <button id="btnScroll" class="secondary">Scroll + Extraer (x4)</button>
+  </div>
+  <textarea id="output" placeholder="El JSON aparecerá aquí..." readonly></textarea>
+  <div class="row" style="margin-top: 8px;">
+    <button id="btnCopy" class="secondary">Copiar JSON</button>
+    <button id="btnDownload" class="success">Descargar .json</button>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>
