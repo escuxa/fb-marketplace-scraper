@@ -2,7 +2,6 @@ let abortRequested = false;
 const activeTabIds = new Set();
 let writeQueue = Promise.resolve();
 
-// Garantiza escrituras serializadas en chrome.storage.local (cero race conditions)
 function updateStateAtomic(updater) {
   writeQueue = writeQueue.then(async () => {
     const { scrapeState = {} } = await chrome.storage.local.get("scrapeState");
@@ -20,7 +19,6 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     sendResponse({ started: true });
   } else if (request.action === "STOP_SCRAPE") {
     abortRequested = true;
-    // Cierra inmediatamente las pestañas que estén abiertas en segundo plano
     activeTabIds.forEach((id) => chrome.tabs.remove(id).catch(() => {}));
     activeTabIds.clear();
     sendResponse({ stopping: true });
@@ -33,7 +31,6 @@ async function runTwoPhaseScraper(tabId, tabUrl, config) {
   const maxItems = Math.max(0, parseInt(config.cfgMaxItems, 10) || 0);
   const workerCount = Math.min(5, Math.max(1, parseInt(config.cfgWorkers, 10) || 3));
 
-  // Reinicia el estado automáticamente al iniciar (JSON vacío durante Fase 1)
   await updateStateAtomic({
     status: "running",
     phase: 1,
@@ -48,7 +45,6 @@ async function runTwoPhaseScraper(tabId, tabUrl, config) {
   });
 
   try {
-    // FASE 1: Obtener únicamente los enlaces
     const linkRes = await sendMessageToTab(tabId, {
       action: "COLLECT_LINKS",
       autoScroll: config.cfgAutoScroll,
@@ -86,7 +82,6 @@ async function runTwoPhaseScraper(tabId, tabUrl, config) {
       return;
     }
 
-    // FASE 2: Abrir cada publicación y construir el JSON ítem por ítem
     const orderedSlots = new Array(total).fill(null);
     let nextIndex = 0;
     let completedCount = 0;
@@ -105,7 +100,6 @@ async function runTwoPhaseScraper(tabId, tabUrl, config) {
         const idx = nextIndex++;
         const url = urls[idx];
 
-        // Mantiene despierto el Service Worker
         chrome.runtime.getPlatformInfo(() => {});
 
         const itemData = await scrapeFullItemTab(url);
@@ -116,7 +110,6 @@ async function runTwoPhaseScraper(tabId, tabUrl, config) {
           orderedSlots[idx] = itemData;
         }
 
-        // Actualización atómica del contador y del JSON
         await updateStateAtomic((prev) => {
           completedCount++;
           const builtItems = orderedSlots.filter(Boolean);
@@ -130,7 +123,6 @@ async function runTwoPhaseScraper(tabId, tabUrl, config) {
           };
         });
 
-        // Pausa aleatoria entre 650ms y 1300ms por worker
         const jitter = 650 + Math.floor(Math.random() * 650);
         await new Promise((r) => setTimeout(r, jitter));
       }
@@ -213,7 +205,7 @@ function scrapeFullItemTab(url) {
   });
 }
 
-// Script inyectado dentro de la página individual de cada publicación
+// Parser actualizado a la estructura real de Facebook Marketplace ("Detalles" -> "Estado" -> Descripción)
 async function extractFullItemFromDOM(canonicalUrl) {
   const idMatch = canonicalUrl.match(/\/marketplace\/item\/(\d+)/);
   const itemId = idMatch ? idMatch[1] : "";
@@ -222,33 +214,34 @@ async function extractFullItemFromDOM(canonicalUrl) {
   const maxWaitMs = 9000;
   const pollInterval = 300;
   let waited = 0;
-  let mainContainer = null;
 
   while (waited < maxWaitMs) {
-    mainContainer = document.querySelector('[role="main"]') || document.body;
-    const text = (mainContainer.innerText || "").trim();
+    const scope = document.querySelector('[role="main"]') || document.body;
+    const text = (scope.innerText || "").trim();
     const hasPrice = /([$€£¥]|MX\$|US\$|Gratis|Free)/i.test(text);
-    if (text.length > 250 && hasPrice) {
+    const hasDetails = /\b(detalles|details|estado|condition)\b/i.test(text);
+    if (text.length > 200 && hasPrice && hasDetails) {
       break;
     }
     await new Promise((r) => setTimeout(r, pollInterval));
     waited += pollInterval;
   }
 
-  // Margen breve para que terminen de montarse los botones secundarios
-  await new Promise((r) => setTimeout(r, 400));
+  await new Promise((r) => setTimeout(r, 350));
 
-  // 2. Busca y expande cualquier botón "Ver más" / "Más" / "See more"
   const scope = document.querySelector('[role="main"]') || document.body;
-  const buttons = scope.querySelectorAll('div[role="button"], span[role="button"], a[role="button"]');
+
+  // 2. Expande cualquier botón "Ver más" / "Más" / "See more" en elementos hoja o botones
+  const candidates = scope.querySelectorAll('div[role="button"], span[role="button"], a[role="button"], [tabindex="0"], span, div');
   let expandedAny = false;
 
-  buttons.forEach((btn) => {
-    const raw = (btn.innerText || "").replace(/\s+/g, " ").trim().toLowerCase();
+  candidates.forEach((el) => {
+    if (el.children.length > 1) return;
+    const raw = (el.innerText || "").replace(/\s+/g, " ").trim().toLowerCase();
     if (/^(\.\.\.\s*)?(ver más|más|see more|more)$/i.test(raw)) {
-      btn.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
-      btn.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, cancelable: true }));
-      btn.click();
+      el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+      el.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, cancelable: true }));
+      el.click();
       expandedAny = true;
     }
   });
@@ -257,7 +250,13 @@ async function extractFullItemFromDOM(canonicalUrl) {
     await new Promise((r) => setTimeout(r, 450));
   }
 
-  // 3. Extracción de Título
+  // 3. Línea por línea limpia del contenedor principal
+  const lines = (scope.innerText || "")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0);
+
+  // 4. Título
   let title = "";
   const h1 = scope.querySelector("h1");
   if (h1 && h1.innerText.trim()) {
@@ -267,12 +266,7 @@ async function extractFullItemFromDOM(canonicalUrl) {
     title = ogTitle.replace(/\s*\|\s*Facebook.*$/i, "").trim();
   }
 
-  // 4. Extracción de Precio y Precio Original
-  const lines = (scope.innerText || "")
-    .split("\n")
-    .map((l) => l.trim())
-    .filter((l) => l.length > 0);
-
+  // 5. Precio y precio anterior
   const isPrice = (t) =>
     /^([$€£¥]|MX\$|US\$)\s?\d[\d,.]*$/i.test(t) ||
     /^(Gratis|Free)$/i.test(t) ||
@@ -281,7 +275,7 @@ async function extractFullItemFromDOM(canonicalUrl) {
   let price = "N/A";
   let originalPrice = null;
 
-  for (const line of lines.slice(0, 25)) {
+  for (const line of lines.slice(0, 20)) {
     if (isPrice(line)) {
       if (price === "N/A") {
         price = line;
@@ -292,61 +286,72 @@ async function extractFullItemFromDOM(canonicalUrl) {
     }
   }
 
-  // 5. Extracción de Estado (Condition) y Descripción completa
-  let condition = "";
-  let description = "";
-
-  const allNodes = Array.from(scope.querySelectorAll("span, h2, h3, div"));
-  for (const node of allNodes) {
-    // Evita contenedores gigantes que envuelven toda la página
-    if (node.children.length > 3) continue;
-    const label = (node.innerText || "").trim().toLowerCase();
-
-    if ((label === "estado" || label === "condition") && !condition) {
-      let parent = node.parentElement;
-      for (let i = 0; i < 3 && parent; i++) {
-        const txt = (parent.innerText || "").trim();
-        const cleaned = txt.replace(/^(estado|condition)\s*/i, "").trim();
-        if (cleaned && cleaned.length < 70 && cleaned.toLowerCase() !== label) {
-          condition = cleaned.split("\n")[0].trim();
-          break;
-        }
-        parent = parent.parentElement;
-      }
+  // 6. Ubicación limpia (ej. "Publicado hace 15 semanas en Tijuana, BC" o "Tijuana, BC · La ubicación es aproximada")
+  let location = "No especificada";
+  for (const line of lines) {
+    const approxMatch = line.match(/^(.+?)\s*·\s*(la ubicación es aproximada|location is approximate)/i);
+    if (approxMatch) {
+      location = approxMatch[1].trim();
+      break;
     }
-
-    if ((label === "descripción" || label === "description") && !description) {
-      let parent = node.parentElement;
-      for (let i = 0; i < 5 && parent; i++) {
-        const txt = (parent.innerText || "").trim();
-        const cleaned = txt
-          .replace(/^(descripción|description)\s*/i, "")
-          .replace(/\n?(ver menos|see less)$/i, "")
-          .trim();
-
-        // Verifica que el contenedor realmente tenga el cuerpo de la descripción
-        if (cleaned.length > 4 && cleaned.length < 5000 && cleaned.toLowerCase() !== label) {
-          description = cleaned;
-          break;
-        }
-        parent = parent.parentElement;
-      }
+    const postedMatch = line.match(/^(?:publicado|listed)\s+.+?\s+(?:en|in)\s+(.+)$/i);
+    if (postedMatch) {
+      location = postedMatch[1].trim();
     }
   }
 
-  // Fallback de descripción si Facebook no mostró encabezado explícito
+  // 7. Bloque "Detalles" -> "Estado" + Descripción completa
+  let condition = "";
+  let description = "";
+
+  const stopMarkers = [
+    /·\s*(la ubicación es aproximada|location is approximate)/i,
+    /^(información del vendedor|seller information)$/i,
+    /^(detalles del vendedor|seller details)$/i,
+    /^(envía un mensaje al vendedor|enviar mensaje|send message|send seller a message)$/i,
+    /^(búsquedas relacionadas|related searches)$/i
+  ];
+
+  const detailsIdx = lines.findIndex((l) => /^(detalles|details)$/i.test(l));
+
+  if (detailsIdx !== -1) {
+    const descLines = [];
+    for (let i = detailsIdx + 1; i < lines.length; i++) {
+      const line = lines[i];
+
+      if (stopMarkers.some((rx) => rx.test(line))) {
+        break;
+      }
+
+      // Captura "Estado" -> siguiente línea ("Usado - Como nuevo") y lo excluye de la descripción
+      if (/^(estado|condition)$/i.test(line) && i + 1 < lines.length) {
+        condition = lines[i + 1];
+        i++;
+        continue;
+      }
+
+      // Ignora etiquetas redundantes si llegaran a aparecer
+      if (/^(descripción|description|ver menos|see less|ver más|más|see more)$/i.test(line)) {
+        continue;
+      }
+
+      descLines.push(line);
+    }
+    description = descLines.join("\n").trim();
+  }
+
+  // Fallback si la publicación no tiene encabezado "Detalles" (ej. autos/inmuebles)
   if (!description) {
     const descIdx = lines.findIndex((l) => /^(descripción|description)$/i.test(l));
     if (descIdx !== -1) {
-      const stopWords = /^(ubicación|location|información del vendedor|seller information|enviar mensaje|send message|detalles similares)/i;
-      const collected = [];
+      const descLines = [];
       for (let i = descIdx + 1; i < lines.length; i++) {
-        if (stopWords.test(lines[i])) break;
+        if (stopMarkers.some((rx) => rx.test(lines[i]))) break;
         if (!/^(ver menos|see less)$/i.test(lines[i])) {
-          collected.push(lines[i]);
+          descLines.push(lines[i]);
         }
       }
-      description = collected.join("\n").trim();
+      description = descLines.join("\n").trim();
     }
   }
 
@@ -357,26 +362,22 @@ async function extractFullItemFromDOM(canonicalUrl) {
     }
   }
 
-  // 6. Ubicación
-  let location = "No especificada";
-  for (const line of lines) {
-    if (
-      /^[A-ZÁÉÍÓÚÑ][^,]{2,35},\s*[A-Z]{2,4}$/.test(line) ||
-      /^(Tijuana|Mexicali|Ensenada|Tecate|Rosarito|San Luis Río Colorado)/i.test(line)
-    ) {
-      location = line;
-      break;
+  // 8. Nombre del vendedor real (justo debajo de "Información del vendedor")
+  let seller = "No especificado";
+  const sellerIdx = lines.findIndex((l) => /^(información del vendedor|seller information)$/i.test(l));
+  if (sellerIdx !== -1) {
+    for (let i = sellerIdx + 1; i < Math.min(sellerIdx + 5, lines.length); i++) {
+      const candidate = lines[i];
+      if (
+        !/^(detalles del vendedor|seller details|nivel de respuesta|se unió|joined|\(\d+\))/i.test(candidate)
+      ) {
+        seller = candidate;
+        break;
+      }
     }
   }
 
-  // 7. Vendedor
-  let seller = "";
-  const sellerLink = scope.querySelector('a[href*="/marketplace/profile/"]');
-  if (sellerLink && sellerLink.innerText.trim()) {
-    seller = sellerLink.innerText.trim().split("\n")[0].trim();
-  }
-
-  // 8. Imagen principal
+  // 9. Imagen principal
   let image = document.querySelector('meta[property="og:image"]')?.content || null;
   if (!image) {
     const mainImg = scope.querySelector('img[src*="scontent"]');
@@ -391,7 +392,7 @@ async function extractFullItemFromDOM(canonicalUrl) {
     condition: condition || "No especificado",
     location,
     description,
-    seller: seller || "No especificado",
+    seller,
     url: canonicalUrl,
     image
   };
