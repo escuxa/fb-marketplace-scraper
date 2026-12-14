@@ -2,12 +2,19 @@
 
 Extensión Manifest V3 para extraer publicaciones y descripciones de Facebook Marketplace en un JSON configurable y persistente, listo para análisis con LLMs.
 
-## Instalación
-1. Abre `edge://extensions/`
-2. Activa **Modo de desarrollador**
-3. Selecciona **Cargar descomprimida** y elige esta carpeta.
-4. Entra a [facebook.com/marketplace](https://www.facebook.com/marketplace), filtra por ubicación/precio y abre la extensión.
-5. Pulsa **Extraer Marketplace**. Puedes cerrar el popup: el proceso sigue en segundo plano y el JSON se construye en vivo.
+## Instalación en Edge (carpeta fija)
+La extensión vive en una ruta fija que **solo se carga una vez**:
+`C:\Users\cesar\EdgeExtensions\marketplace-ai-scraper`
+
+1. Abre `edge://extensions/` y activa **Modo de desarrollador**.
+2. **Cargar descomprimida** → elige `C:\Users\cesar\EdgeExtensions\marketplace-ai-scraper`.
+3. Entra a [facebook.com/marketplace](https://www.facebook.com/marketplace), filtra por ubicación/precio y abre la extensión.
+4. Pulsa **Extraer Marketplace**. Puedes cerrar el popup: el proceso sigue en segundo plano y el JSON se construye en vivo.
+
+### Actualizar a una nueva versión
+En cada versión basta con sincronizar los archivos a esa carpeta fija y reiniciar Edge (o pulsar ↻ en la tarjeta de la extensión). No hay que volver a cargar ni descargar ZIP.
+- Sync automático desde WSL: `~/sync-edge-extension.sh`
+- Acceso directo en el Escritorio: **Edge - Extension Marketplace.bat** (abre `edge://extensions/`).
 
 ## Cómo funciona (v4.0)
 - **Orquestación en `background.js`:** todo el scraping corre en el Service Worker; cerrar el popup no interrumpe nada.
