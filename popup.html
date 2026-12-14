@@ -4,58 +4,172 @@
   <meta charset="UTF-8">
   <style>
     body {
-      width: 330px;
+      width: 340px;
       font-family: system-ui, -apple-system, sans-serif;
       background: #18191a;
       color: #e4e6eb;
       padding: 14px;
       margin: 0;
     }
-    h3 { margin: 0 0 8px 0; font-size: 15px; color: #fff; }
-    .row { display: flex; gap: 6px; margin-bottom: 8px; align-items: center; }
-    button {
-      flex: 1; padding: 8px 8px; border: none; border-radius: 6px;
-      font-weight: 600; font-size: 12px; cursor: pointer;
-      background: #2d88ff; color: #fff;
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
     }
-    button:hover { background: #1b74e4; }
-    button:disabled { opacity: 0.5; cursor: not-allowed; }
-    button.secondary { background: #3a3b3c; }
-    button.secondary:hover { background: #4e4f50; }
-    button.accent { background: #7b2cbf; }
-    button.accent:hover { background: #6923a3; }
-    button.success { background: #2e7d32; }
-    label { font-size: 11px; color: #b0b3b8; }
+    h3 { margin: 0; font-size: 15px; color: #fff; }
+    .icon-btn {
+      background: #242526;
+      border: 1px solid #3a3b3c;
+      color: #e4e6eb;
+      padding: 5px 9px;
+      border-radius: 6px;
+      font-size: 12px;
+      cursor: pointer;
+      flex: none;
+    }
+    .icon-btn:hover { background: #3a3b3c; }
+    .primary-btn {
+      width: 100%;
+      padding: 10px;
+      border: none;
+      border-radius: 6px;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+      background: #2d88ff;
+      color: #fff;
+      margin-bottom: 8px;
+    }
+    .primary-btn:hover { background: #1b74e4; }
+    .primary-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    /* Panel de Configuración */
+    #configPanel {
+      display: none;
+      background: #242526;
+      border: 1px solid #3a3b3c;
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+    }
+    #configPanel.open { display: block; }
+    .section-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: #8a8d91;
+      margin: 6px 0;
+      font-weight: 700;
+    }
+    .switch-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 4px 0;
+      font-size: 12px;
+    }
+    .sub-input {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
     input[type="number"] {
-      width: 48px; background: #242526; color: #fff;
-      border: 1px solid #3a3b3c; border-radius: 4px; padding: 4px; font-size: 12px;
+      width: 46px;
+      background: #18191a;
+      color: #fff;
+      border: 1px solid #3a3b3c;
+      border-radius: 4px;
+      padding: 2px 4px;
+      font-size: 11px;
+      text-align: center;
     }
+
+    /* Switch Toggle CSS */
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 34px;
+      height: 18px;
+    }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute;
+      cursor: pointer;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background-color: #3a3b3c;
+      transition: .2s;
+      border-radius: 18px;
+    }
+    .slider:before {
+      position: absolute;
+      content: "";
+      height: 12px; width: 12px;
+      left: 3px; bottom: 3px;
+      background-color: white;
+      transition: .2s;
+      border-radius: 50%;
+    }
+    input:checked + .slider { background-color: #2d88ff; }
+    input:checked + .slider:before { transform: translateX(16px); }
+
     #status { font-size: 12px; color: #b0b3b8; margin-bottom: 8px; min-height: 16px; }
     textarea {
-      width: 100%; height: 130px; background: #242526; color: #a8dadc;
+      width: 100%; height: 140px; background: #242526; color: #a8dadc;
       border: 1px solid #3a3b3c; border-radius: 6px; font-family: monospace;
       font-size: 11px; padding: 6px; box-sizing: border-box; resize: vertical;
     }
+    .row { display: flex; gap: 6px; margin-top: 8px; }
+    .row button {
+      flex: 1; padding: 8px; border: none; border-radius: 6px;
+      font-weight: 600; font-size: 12px; cursor: pointer; color: #fff;
+    }
+    .secondary { background: #3a3b3c; }
+    .secondary:hover { background: #4e4f50; }
+    .success { background: #2e7d32; }
   </style>
 </head>
 <body>
-  <h3>Marketplace AI Scraper v2</h3>
-  <div id="status">Abre Facebook Marketplace y extrae la vista.</div>
-
-  <div class="row">
-    <button id="btnScrape">Extraer vista</button>
-    <button id="btnScroll" class="secondary">Scroll + Extraer</button>
+  <div class="header">
+    <h3>Marketplace AI Scraper</h3>
+    <button id="btnToggleConfig" class="icon-btn">⚙ Config</button>
   </div>
 
-  <div class="row">
-    <label for="maxDesc">Profundizar máx:</label>
-    <input type="number" id="maxDesc" value="15" min="1" max="100">
-    <button id="btnDesc" class="accent" disabled>+ Extraer descripciones</button>
+  <!-- Sección de Configuración con Switches -->
+  <div id="configPanel">
+    <div class="section-title">Comportamiento</div>
+    <div class="switch-row">
+      <span>Auto-scroll antes de extraer</span>
+      <div class="sub-input">
+        <input type="number" id="cfgScrollSteps" value="3" min="1" max="15" title="Pasos de scroll">
+        <label class="switch"><input type="checkbox" id="cfgAutoScroll" checked><span class="slider"></span></label>
+      </div>
+    </div>
+    <div class="switch-row">
+      <span>Extraer descripciones (abre fichas)</span>
+      <div class="sub-input">
+        <input type="number" id="cfgMaxDesc" value="15" min="1" max="100" title="Máximo de ítems">
+        <label class="switch"><input type="checkbox" id="cfgFetchDesc" checked><span class="slider"></span></label>
+      </div>
+    </div>
+
+    <div class="section-title" style="margin-top: 10px;">Campos a guardar en el JSON</div>
+    <div class="switch-row"><span>Metadatos (URL búsqueda, fecha)</span><label class="switch"><input type="checkbox" id="f_meta" checked><span class="slider"></span></label></div>
+    <div class="switch-row"><span>ID de publicación</span><label class="switch"><input type="checkbox" id="f_id" checked><span class="slider"></span></label></div>
+    <div class="switch-row"><span>Título</span><label class="switch"><input type="checkbox" id="f_title" checked><span class="slider"></span></label></div>
+    <div class="switch-row"><span>Precio (y precio anterior)</span><label class="switch"><input type="checkbox" id="f_price" checked><span class="slider"></span></label></div>
+    <div class="switch-row"><span>Ubicación</span><label class="switch"><input type="checkbox" id="f_location" checked><span class="slider"></span></label></div>
+    <div class="switch-row"><span>Descripción y Estado</span><label class="switch"><input type="checkbox" id="f_description" checked><span class="slider"></span></label></div>
+    <div class="switch-row"><span>Enlace directo (URL)</span><label class="switch"><input type="checkbox" id="f_url" checked><span class="slider"></span></label></div>
+    <div class="switch-row"><span>URL de imagen</span><label class="switch"><input type="checkbox" id="f_image"><span class="slider"></span></label></div>
   </div>
+
+  <button id="btnRun" class="primary-btn">Extraer Marketplace</button>
+  <div id="status">Listo. Abre Marketplace y pulsa Extraer.</div>
 
   <textarea id="output" placeholder="El JSON aparecerá aquí..." readonly></textarea>
 
-  <div class="row" style="margin-top: 8px;">
+  <div class="row">
     <button id="btnCopy" class="secondary">Copiar JSON</button>
     <button id="btnDownload" class="success">Descargar .json</button>
   </div>

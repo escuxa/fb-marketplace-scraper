@@ -1,13 +1,14 @@
 {
   "manifest_version": 3,
   "name": "Marketplace AI Scraper",
-  "version": "2.0",
-  "description": "Extrae publicaciones y descripciones completas de Facebook Marketplace en JSON para IA.",
+  "version": "3.0",
+  "description": "Extrae publicaciones de Facebook Marketplace en JSON configurable para IA.",
   "permissions": [
     "activeTab",
     "scripting",
     "clipboardWrite",
-    "tabs"
+    "tabs",
+    "storage"
   ],
   "host_permissions": [
     "https://www.facebook.com/marketplace/*"

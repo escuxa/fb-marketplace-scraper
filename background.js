@@ -9,20 +9,13 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 
 async function fetchAllDescriptions(items, concurrency) {
   const results = [...items];
-  let index = 0;
+  let nextIndex = 0;
+  let completedCount = 0; // Contador monotónico: solo sube al terminar
 
   async function worker() {
-    while (index < results.length) {
-      const currentIndex = index++;
+    while (nextIndex < results.length) {
+      const currentIndex = nextIndex++;
       const item = results[currentIndex];
-
-      // Notifica el progreso al popup si sigue abierto
-      chrome.runtime.sendMessage({
-        action: "PROGRESS",
-        current: currentIndex + 1,
-        total: results.length,
-        title: item.title
-      }).catch(() => {});
 
       const details = await scrapeSingleItemTab(item.url);
       results[currentIndex] = {
@@ -31,8 +24,15 @@ async function fetchAllDescriptions(items, concurrency) {
         condition: details.condition
       };
 
-      // Pausa aleatoria (900ms - 1700ms) para evitar rate-limits de Meta
-      const jitter = 900 + Math.floor(Math.random() * 800);
+      completedCount++;
+      chrome.runtime.sendMessage({
+        action: "PROGRESS",
+        completed: completedCount,
+        total: results.length,
+        title: item.title
+      }).catch(() => {});
+
+      const jitter = 800 + Math.floor(Math.random() * 700);
       await new Promise((r) => setTimeout(r, jitter));
     }
   }
@@ -60,12 +60,10 @@ function scrapeSingleItemTab(url) {
         resolve(data);
       };
 
-      // Timeout de seguridad de 12 segundos por ficha
       const timeout = setTimeout(() => finish({ description: "Timeout al cargar", condition: "" }), 12000);
 
       const onUpdated = async (updatedTabId, changeInfo) => {
         if (updatedTabId === tabId && changeInfo.status === "complete") {
-          // Espera 1.3s a que React hidrate la descripción
           await new Promise((r) => setTimeout(r, 1300));
           try {
             const [{ result }] = await chrome.scripting.executeScript({
@@ -86,9 +84,7 @@ function scrapeSingleItemTab(url) {
   });
 }
 
-// Esta función se inyecta dentro de la página individual del artículo
 function extractDetailsFromItemDOM() {
-  // 1. Hace clic en "Ver más" / "See more" si la descripción está truncada
   const clickableElements = document.querySelectorAll('div[role="button"], span[role="button"]');
   clickableElements.forEach((el) => {
     const txt = (el.innerText || "").trim().toLowerCase();
@@ -97,7 +93,6 @@ function extractDetailsFromItemDOM() {
     }
   });
 
-  // 2. Busca el encabezado "Descripción" / "Description" en el DOM
   let description = "";
   let condition = "";
   const headers = Array.from(document.querySelectorAll("span, h2, h3"));
@@ -109,7 +104,6 @@ function extractDetailsFromItemDOM() {
       let container = el.parentElement;
       for (let i = 0; i < 4 && container; i++) {
         const rawText = (container.innerText || "").trim();
-        // El contenedor padre suele traer "Descripción\n<texto real>"
         const cleaned = rawText.replace(/^(descripción|description)\s*/i, "").trim();
         if (cleaned.length > 5 && cleaned.length < 3500) {
           description = cleaned.replace(/\n?(ver menos|see less)$/i, "").trim();
@@ -128,7 +122,6 @@ function extractDetailsFromItemDOM() {
     }
   }
 
-  // 3. Fallback a la etiqueta meta og:description si Facebook cambió la estructura
   if (!description) {
     const metaDesc = document.querySelector('meta[property="og:description"], meta[name="description"]');
     if (metaDesc && metaDesc.content) {
