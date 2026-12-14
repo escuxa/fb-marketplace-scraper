@@ -4,44 +4,62 @@
   <meta charset="UTF-8">
   <style>
     body {
-      width: 300px;
+      width: 330px;
       font-family: system-ui, -apple-system, sans-serif;
       background: #18191a;
       color: #e4e6eb;
       padding: 14px;
       margin: 0;
     }
-    h3 { margin: 0 0 10px 0; font-size: 15px; color: #fff; }
-    .row { display: flex; gap: 8px; margin-bottom: 10px; }
+    h3 { margin: 0 0 8px 0; font-size: 15px; color: #fff; }
+    .row { display: flex; gap: 6px; margin-bottom: 8px; align-items: center; }
     button {
-      flex: 1; padding: 8px 10px; border: none; border-radius: 6px;
+      flex: 1; padding: 8px 8px; border: none; border-radius: 6px;
       font-weight: 600; font-size: 12px; cursor: pointer;
       background: #2d88ff; color: #fff;
     }
     button:hover { background: #1b74e4; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
     button.secondary { background: #3a3b3c; }
     button.secondary:hover { background: #4e4f50; }
+    button.accent { background: #7b2cbf; }
+    button.accent:hover { background: #6923a3; }
     button.success { background: #2e7d32; }
-    #status { font-size: 12px; color: #b0b3b8; margin-bottom: 10px; }
+    label { font-size: 11px; color: #b0b3b8; }
+    input[type="number"] {
+      width: 48px; background: #242526; color: #fff;
+      border: 1px solid #3a3b3c; border-radius: 4px; padding: 4px; font-size: 12px;
+    }
+    #status { font-size: 12px; color: #b0b3b8; margin-bottom: 8px; min-height: 16px; }
     textarea {
-      width: 100%; height: 120px; background: #242526; color: #a8dadc;
+      width: 100%; height: 130px; background: #242526; color: #a8dadc;
       border: 1px solid #3a3b3c; border-radius: 6px; font-family: monospace;
       font-size: 11px; padding: 6px; box-sizing: border-box; resize: vertical;
     }
   </style>
 </head>
 <body>
-  <h3>Marketplace AI Scraper</h3>
-  <div id="status">Abre Facebook Marketplace y pulsa extraer.</div>
+  <h3>Marketplace AI Scraper v2</h3>
+  <div id="status">Abre Facebook Marketplace y extrae la vista.</div>
+
   <div class="row">
     <button id="btnScrape">Extraer vista</button>
-    <button id="btnScroll" class="secondary">Scroll + Extraer (x4)</button>
+    <button id="btnScroll" class="secondary">Scroll + Extraer</button>
   </div>
+
+  <div class="row">
+    <label for="maxDesc">Profundizar máx:</label>
+    <input type="number" id="maxDesc" value="15" min="1" max="100">
+    <button id="btnDesc" class="accent" disabled>+ Extraer descripciones</button>
+  </div>
+
   <textarea id="output" placeholder="El JSON aparecerá aquí..." readonly></textarea>
+
   <div class="row" style="margin-top: 8px;">
     <button id="btnCopy" class="secondary">Copiar JSON</button>
     <button id="btnDownload" class="success">Descargar .json</button>
   </div>
+
   <script src="popup.js"></script>
 </body>
 </html>

@@ -11,6 +11,10 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   }
 });
 
+function isPriceLine(text) {
+  return /^[$€£¥]|MX\$|US\$|Gratis|Free/i.test(text) || /^\d[\d,.]*\s?(MXN|USD)/i.test(text);
+}
+
 function extractListings() {
   const links = document.querySelectorAll('a[href*="/marketplace/item/"]');
   const listingsMap = new Map();
@@ -31,16 +35,18 @@ function extractListings() {
     if (lines.length === 0) return;
 
     let price = "N/A";
+    let originalPrice = null;
     let title = "";
     let location = "";
     const otherMeta = [];
 
     lines.forEach((line) => {
-      if (
-        price === "N/A" &&
-        (/^[$€£¥]|MX\$|US\$|Gratis|Free/i.test(line) || /^\d[\d,.]*\s?(MXN|USD)/i.test(line))
-      ) {
-        price = line;
+      if (isPriceLine(line)) {
+        if (price === "N/A") {
+          price = line;
+        } else if (!originalPrice) {
+          originalPrice = line; // Captura el precio tachado sin ensuciar el título
+        }
       } else if (!title) {
         title = line;
       } else if (!location) {
@@ -58,6 +64,7 @@ function extractListings() {
         id: itemId,
         title: title || "Sin título",
         price,
+        original_price: originalPrice,
         location: location || "No especificada",
         extra: otherMeta.join(" | "),
         url: cleanUrl,

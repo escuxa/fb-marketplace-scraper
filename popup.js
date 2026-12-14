@@ -35,8 +35,15 @@ function renderResult(result) {
   };
 
   document.getElementById("output").value = JSON.stringify(lastPayload, null, 2);
-  updateStatus(`Extraídas ${response.count} publicaciones únicas.`);
+  document.getElementById("btnDesc").disabled = response.count === 0;
+  updateStatus(`Extraídas ${response.count} publicaciones. Pulsa "+ Extraer descripciones" si las necesitas.`);
 }
+
+chrome.runtime.onMessage.addListener((msg) => {
+  if (msg.action === "PROGRESS") {
+    updateStatus(`Leyendo descripción ${msg.current}/${msg.total}: ${msg.title.slice(0, 22)}...`);
+  }
+});
 
 document.getElementById("btnScrape").addEventListener("click", async () => {
   updateStatus("Extrayendo elementos visibles...");
@@ -45,16 +52,42 @@ document.getElementById("btnScrape").addEventListener("click", async () => {
 });
 
 document.getElementById("btnScroll").addEventListener("click", async () => {
-  updateStatus("Haciendo scroll (4 pasos) para cargar más...");
-  const result = await sendToActiveTab({ action: "AUTO_SCROLL", steps: 4, delay: 1600 });
+  updateStatus("Haciendo scroll para cargar más...");
+  const result = await sendToActiveTab({ action: "AUTO_SCROLL", steps: 3, delay: 1600 });
   renderResult(result);
+});
+
+document.getElementById("btnDesc").addEventListener("click", () => {
+  if (!lastPayload || !lastPayload.items.length) return;
+
+  const maxItems = parseInt(document.getElementById("maxDesc").value, 10) || 15;
+  const subset = lastPayload.items.slice(0, maxItems);
+  const rest = lastPayload.items.slice(maxItems);
+
+  const btnDesc = document.getElementById("btnDesc");
+  btnDesc.disabled = true;
+  updateStatus(`Abriendo fichas en segundo plano (0/${subset.length})...`);
+
+  chrome.runtime.sendMessage(
+    { action: "FETCH_DESCRIPTIONS", items: subset, concurrency: 2 },
+    (res) => {
+      btnDesc.disabled = false;
+      if (res && res.status === "ok") {
+        lastPayload.items = [...res.data, ...rest];
+        document.getElementById("output").value = JSON.stringify(lastPayload, null, 2);
+        updateStatus(`¡Listo! Descripciones añadidas a ${res.data.length} publicaciones.`);
+      } else {
+        updateStatus("Error al leer descripciones.");
+      }
+    }
+  );
 });
 
 document.getElementById("btnCopy").addEventListener("click", async () => {
   const text = document.getElementById("output").value;
   if (!text) return;
   await navigator.clipboard.writeText(text);
-  updateStatus("JSON copiado al portapapeles. Listo para pegar en la IA.");
+  updateStatus("JSON con descripciones copiado al portapapeles.");
 });
 
 document.getElementById("btnDownload").addEventListener("click", () => {
@@ -63,7 +96,7 @@ document.getElementById("btnDownload").addEventListener("click", () => {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `marketplace_${Date.now()}.json`;
+  a.download = `marketplace_full_${Date.now()}.json`;
   a.click();
   URL.revokeObjectURL(url);
 });
