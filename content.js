@@ -1,87 +1,53 @@
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
-  if (request.action === "SCRAPE") {
-    const data = extractListings();
-    sendResponse({ status: "ok", count: data.length, data });
-  } else if (request.action === "AUTO_SCROLL") {
-    autoScroll(request.steps || 3, request.delay || 1500).then(() => {
-      const data = extractListings();
-      sendResponse({ status: "ok", count: data.length, data });
-    });
+  if (request.action === "COLLECT_LINKS") {
+    collectListingUrls(
+      request.autoScroll,
+      request.scrollSteps || 3,
+      request.maxItems || 0
+    )
+      .then((urls) => sendResponse({ status: "ok", urls }))
+      .catch((err) => sendResponse({ status: "error", message: err.message }));
     return true;
   }
 });
 
-function isPriceLine(text) {
-  return /^[$€£¥]|MX\$|US\$|Gratis|Free/i.test(text) || /^\d[\d,.]*\s?(MXN|USD)/i.test(text);
-}
-
-function extractListings() {
+function extractCurrentUniqueUrls() {
   const links = document.querySelectorAll('a[href*="/marketplace/item/"]');
-  const listingsMap = new Map();
+  const urlMap = new Map();
 
   links.forEach((link) => {
-    const rawHref = link.getAttribute("href");
-    const match = rawHref.match(/\/marketplace\/item\/(\d+)/);
-    if (!match) return;
-
-    const itemId = match[1];
-    const cleanUrl = `https://www.facebook.com/marketplace/item/${itemId}/`;
-
-    const lines = link.innerText
-      .split("\n")
-      .map((line) => line.trim())
-      .filter((line) => line.length > 0);
-
-    if (lines.length === 0) return;
-
-    let price = "N/A";
-    let originalPrice = null;
-    let title = "";
-    let location = "";
-    const otherMeta = [];
-
-    lines.forEach((line) => {
-      if (isPriceLine(line)) {
-        if (price === "N/A") {
-          price = line;
-        } else if (!originalPrice) {
-          originalPrice = line; // Captura el precio tachado sin ensuciar el título
-        }
-      } else if (!title) {
-        title = line;
-      } else if (!location) {
-        location = line;
-      } else {
-        otherMeta.push(line);
+    const href = link.getAttribute("href") || "";
+    const match = href.match(/\/marketplace\/item\/(\d+)/);
+    if (match) {
+      const id = match[1];
+      if (!urlMap.has(id)) {
+        urlMap.set(id, `https://www.facebook.com/marketplace/item/${id}/`);
       }
-    });
-
-    const imgEl = link.querySelector("img");
-    const imageUrl = imgEl ? imgEl.src : null;
-
-    if (!listingsMap.has(itemId) || (!listingsMap.get(itemId).image && imageUrl)) {
-      listingsMap.set(itemId, {
-        id: itemId,
-        title: title || "Sin título",
-        price,
-        original_price: originalPrice,
-        location: location || "No especificada",
-        extra: otherMeta.join(" | "),
-        url: cleanUrl,
-        image: imageUrl
-      });
     }
   });
 
-  return Array.from(listingsMap.values());
+  return Array.from(urlMap.values());
 }
 
-async function autoScroll(steps, delay) {
-  for (let i = 0; i < steps; i++) {
-    window.scrollTo({
-      top: document.body.scrollHeight,
-      behavior: "smooth"
-    });
-    await new Promise((resolve) => setTimeout(resolve, delay));
+async function collectListingUrls(shouldScroll, steps, maxItems) {
+  let urls = extractCurrentUniqueUrls();
+
+  if (shouldScroll) {
+    for (let i = 0; i < steps; i++) {
+      if (maxItems > 0 && urls.length >= maxItems) break;
+
+      window.scrollTo({
+        top: document.body.scrollHeight,
+        behavior: "smooth"
+      });
+
+      await new Promise((r) => setTimeout(r, 1500));
+      urls = extractCurrentUniqueUrls();
+    }
   }
+
+  if (maxItems > 0) {
+    return urls.slice(0, maxItems);
+  }
+  return urls;
 }

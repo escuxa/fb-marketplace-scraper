@@ -16,20 +16,23 @@ En cada versión basta con sincronizar los archivos a esa carpeta fija y reinici
 - Sync automático desde WSL: `~/sync-edge-extension.sh`
 - Acceso directo en el Escritorio: **Edge - Extension Marketplace.bat** (abre `edge://extensions/`).
 
-## Cómo funciona (v4.0)
-- **Orquestación en `background.js`:** todo el scraping corre en el Service Worker; cerrar el popup no interrumpe nada.
-- **Persistencia en `chrome.storage.local`:** los ítems se guardan apenas se lee la cuadrícula y se actualizan tras cada descripción. Al reabrir el popup se restaura el JSON y el progreso.
-- **Sin límite artificial:** si el switch de descripciones está activo se procesan TODAS las publicaciones. El botón principal cambia a **Detener extracción** para cortar cuando quieras conservando lo extraído.
-- **Vista reactiva:** `popup.js` escucha `chrome.storage.onChanged` y repinta el JSON en tiempo real.
+## Cómo funciona (v5.0)
+- **Flujo en 2 fases:** la Fase 1 solo recolecta enlaces únicos desde la cuadrícula (con auto-scroll); la Fase 2 abre cada ficha en pestañas en segundo plano y extrae todos los campos.
+- **Orquestación en `background.js`:** todo corre en el Service Worker; cerrar el popup no interrumpe nada.
+- **Cola de escritura atómica (`writeQueue`) + slots indexados:** cero condiciones de carrera y se conserva el orden original de búsqueda.
+- **Expansión forzada de "Ver más":** dispara eventos de puntero sobre el botón antes de leer la descripción completa.
+- **Persistencia en `chrome.storage.local`:** el JSON se construye ficha por ficha y se restaura al reabrir el popup.
+- **Workers configurables (1–5)** y **límite opcional** (0 = todas).
+- **Vistas separadas:** Principal (extracción) y ⚙ Config (motor y campos del JSON), excluyentes.
 
 ## Archivos
 - `manifest.json` — Manifest V3 (permisos `tabs`, `scripting`, `clipboardWrite`, `storage`).
-- `content.js` — Scraper de la cuadrícula basado en rutas estructurales (`/marketplace/item/`), con soporte de precios rebajados.
-- `background.js` — Pipeline completo en segundo plano, persistencia incremental y control de detención.
-- `popup.html` — UI oscura con panel de configuración de switches (estilo iOS/Android).
-- `popup.js` — Vista pasiva que lee de storage, filtra campos y exporta el resultado.
+- `content.js` — Fase 1: recolecta URLs únicas (`/marketplace/item/`) y hace auto-scroll.
+- `background.js` — Fase 2: pool de workers, expansión de "Ver más", escritura atómica y extracción completa de cada ficha.
+- `popup.html` — UI con vistas excluyentes Principal / Configuración.
+- `popup.js` — Vista reactiva (storage.onChanged), barra de progreso, filtrado de campos y exportación.
 
 ## Detalles
 - **Ahorro de tokens:** la URL de imagen viene apagada por defecto (las URLs de `scontent.fbcdn.net` consumen muchos tokens).
 - **Filtrado en vivo:** si cambias cualquier switch, el JSON se reconstruye al instante sin volver a scrapear.
-- **Nota técnica:** evita más de 5–8 ciclos seguidos de auto-scroll para no disparar los rate limits de GraphQL de Meta.
+- **Nota técnica:** evita más de 5–8 ciclos seguidos de auto-scroll y mantén pocos workers para no disparar los rate limits de GraphQL de Meta.

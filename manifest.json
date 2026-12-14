@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Marketplace AI Scraper",
-  "version": "4.0",
-  "description": "Extrae publicaciones y descripciones completas de Facebook Marketplace con persistencia en vivo.",
+  "version": "5.0",
+  "description": "Scraper en 2 fases para Facebook Marketplace con extracción completa y persistencia en vivo.",
   "permissions": [
     "activeTab",
     "scripting",

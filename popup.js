@@ -1,27 +1,39 @@
 const DEFAULT_CONFIG = {
+  cfgMaxItems: 0,
+  cfgWorkers: 3,
   cfgAutoScroll: true,
   cfgScrollSteps: 3,
-  cfgFetchDesc: true,
   f_meta: true,
   f_id: true,
   f_title: true,
   f_price: true,
+  f_condition: true,
   f_location: true,
   f_description: true,
+  f_seller: true,
   f_url: true,
   f_image: false
 };
 
 let currentConfig = { ...DEFAULT_CONFIG };
 let currentScrapeState = null;
+let isConfigOpen = false;
 
 function readConfigFromDOM() {
   const cfg = {};
   Object.keys(DEFAULT_CONFIG).forEach((key) => {
     const el = document.getElementById(key);
     if (!el) return;
-    cfg[key] = el.type === "checkbox" ? el.checked : parseInt(el.value, 10) || DEFAULT_CONFIG[key];
+    if (el.type === "checkbox") {
+      cfg[key] = el.checked;
+    } else {
+      const parsed = parseInt(el.value, 10);
+      cfg[key] = Number.isNaN(parsed) ? DEFAULT_CONFIG[key] : parsed;
+    }
   });
+  // Acota workers entre 1 y 5
+  cfg.cfgWorkers = Math.min(5, Math.max(1, cfg.cfgWorkers));
+  cfg.cfgMaxItems = Math.max(0, cfg.cfgMaxItems);
   return cfg;
 }
 
@@ -47,11 +59,10 @@ function formatPayload(state, cfg) {
       obj.price = item.price;
       if (item.original_price) obj.original_price = item.original_price;
     }
+    if (cfg.f_condition) obj.condition = item.condition;
     if (cfg.f_location) obj.location = item.location;
-    if (cfg.f_description) {
-      if (item.condition) obj.condition = item.condition;
-      obj.description = item.description ?? "";
-    }
+    if (cfg.f_description) obj.description = item.description;
+    if (cfg.f_seller) obj.seller = item.seller;
     if (cfg.f_url) obj.url = item.url;
     if (cfg.f_image) obj.image = item.image;
     return obj;
@@ -70,10 +81,12 @@ function formatPayload(state, cfg) {
   return filteredItems;
 }
 
-function renderUI(state, cfg) {
+function renderMainUI(state, cfg) {
   const statusEl = document.getElementById("status");
   const btnRun = document.getElementById("btnRun");
   const outputEl = document.getElementById("output");
+  const progressWrap = document.getElementById("progressWrap");
+  const progressFill = document.getElementById("progressFill");
 
   if (!state) return;
 
@@ -82,9 +95,19 @@ function renderUI(state, cfg) {
   if (state.status === "running") {
     btnRun.textContent = "Detener extracción";
     btnRun.classList.add("danger");
+    progressWrap.classList.remove("hidden");
+
+    if (state.phase === 2 && state.totalCount > 0) {
+      const pct = Math.round((state.completedCount / state.totalCount) * 100);
+      progressFill.style.width = `${pct}%`;
+    } else {
+      progressFill.style.width = "15%";
+    }
   } else {
     btnRun.textContent = "Extraer Marketplace";
     btnRun.classList.remove("danger");
+    progressWrap.classList.add("hidden");
+    progressFill.style.width = "0%";
   }
 
   const payload = formatPayload(state, cfg);
@@ -97,41 +120,59 @@ function renderUI(state, cfg) {
   }
 }
 
-// Carga inicial al abrir el popup (restaura el JSON aunque lo hayas cerrado)
+// Alterna entre Vista Principal y Vista de Configuración de forma excluyente
+document.getElementById("btnToggleView").addEventListener("click", () => {
+  isConfigOpen = !isConfigOpen;
+  const mainView = document.getElementById("mainView");
+  const configView = document.getElementById("configView");
+  const btnToggle = document.getElementById("btnToggleView");
+  const headerTitle = document.getElementById("headerTitle");
+
+  if (isConfigOpen) {
+    mainView.classList.add("hidden");
+    configView.classList.remove("hidden");
+    btnToggle.textContent = "← Volver";
+    headerTitle.textContent = "Configuración";
+  } else {
+    configView.classList.add("hidden");
+    mainView.classList.remove("hidden");
+    btnToggle.textContent = "⚙ Config";
+    headerTitle.textContent = "Marketplace AI Scraper";
+  }
+});
+
+// Restaura estado y configuración apenas se abre el popup
 chrome.storage.local.get({ config: DEFAULT_CONFIG, scrapeState: null }, (res) => {
   currentConfig = { ...DEFAULT_CONFIG, ...res.config };
   currentScrapeState = res.scrapeState;
   applyConfigToDOM(currentConfig);
-  renderUI(currentScrapeState, currentConfig);
+  renderMainUI(currentScrapeState, currentConfig);
 });
 
-// Actualización en tiempo real mientras background.js va llenando el JSON
+// Escucha cambios en vivo mientras background.js construye el JSON
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
   if (changes.scrapeState) {
     currentScrapeState = changes.scrapeState.newValue;
-    renderUI(currentScrapeState, currentConfig);
+    renderMainUI(currentScrapeState, currentConfig);
   }
   if (changes.config) {
     currentConfig = { ...DEFAULT_CONFIG, ...changes.config.newValue };
-    renderUI(currentScrapeState, currentConfig);
+    renderMainUI(currentScrapeState, currentConfig);
   }
 });
 
-// Guardar cambios de switches al instante y refrescar JSON
-document.querySelectorAll("#configPanel input").forEach((input) => {
+// Guarda configuración al cambiar cualquier switch o input numérico
+document.querySelectorAll("#configView input").forEach((input) => {
   input.addEventListener("change", () => {
     currentConfig = readConfigFromDOM();
+    applyConfigToDOM(currentConfig);
     chrome.storage.local.set({ config: currentConfig });
-    renderUI(currentScrapeState, currentConfig);
+    renderMainUI(currentScrapeState, currentConfig);
   });
 });
 
-document.getElementById("btnToggleConfig").addEventListener("click", () => {
-  document.getElementById("configPanel").classList.toggle("open");
-});
-
-// Único botón principal: inicia o detiene el scraping en segundo plano
+// Botón principal: inicia (reiniciando el JSON anterior) o detiene la extracción
 document.getElementById("btnRun").addEventListener("click", async () => {
   if (currentScrapeState && currentScrapeState.status === "running") {
     chrome.runtime.sendMessage({ action: "STOP_SCRAPE" });
@@ -172,8 +213,4 @@ document.getElementById("btnDownload").addEventListener("click", () => {
   a.download = `marketplace_${Date.now()}.json`;
   a.click();
   URL.revokeObjectURL(url);
-});
-
-document.getElementById("btnClear").addEventListener("click", () => {
-  chrome.runtime.sendMessage({ action: "CLEAR_STATE" });
 });
